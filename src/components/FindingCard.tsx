@@ -1,9 +1,9 @@
 import { useState, type ReactNode } from 'react';
 import { t } from '../i18n';
 import CopyButton from './CopyButton';
-import { NAME_KINDS, type Finding, type Variant } from '../lib/findings';
+import type { Finding, Variant } from '../lib/findings';
 import { VALUE_LABEL } from '../lib/unitTable';
-import { flat, type ValueType } from '../lib/values';
+import type { ValueType } from '../lib/values';
 
 /**
  * Highlight pieces of text, matching as the checks read the text (full-width = half-width,
@@ -41,13 +41,6 @@ export function Highlight({ text, marks }: { text: string; marks?: string[] }): 
   return out;
 }
 
-/** Words of an English name that the other English names do not have. */
-function ownWords(text: string, others: string[]): string[] {
-  const words = (s: string) => s.split(/[\s,;:/()]+/).filter(Boolean);
-  const theirs = new Set(others.flatMap(words).map(flat));
-  return words(text).filter((w) => flat(w) && !theirs.has(flat(w)));
-}
-
 function Codes({ codes }: { codes: string[] }) {
   const [all, setAll] = useState(false);
   if (!codes.length) return null;
@@ -72,23 +65,48 @@ export function findingText(f: Finding): string {
   const lines = [`${f.machines.join(', ')}${f.title ? ' / ' + f.title : ''}`];
   if (f.note) lines.push(f.note.ja || f.note.en);
   for (const v of f.variants) {
+    if (f.check === 'noen') {
+      v.lines?.forEach((l, i) => lines.push(`${v.codes[i]}  ${l}`));
+      continue;
+    }
     lines.push(`${v.lang === 'ja' ? '日本語' : '英語'}: ${v.text}${v.lines ? ' = ' + v.lines.join(' ; ') : ''}`);
     if (v.source) lines.push(`  ${v.source}`);
+    if (v.machines?.length) lines.push(`  機種: ${v.machines.join(', ')}`);
     if (v.codes.length) lines.push(`  細目コード: ${v.codes.join(', ')}`);
   }
   return lines.join('\n');
 }
 
+/** A long list (units without an English name): the first 10, then the rest on request. */
+function Lines({ lines, codes }: { lines: string[]; codes?: string[] }) {
+  const [all, setAll] = useState(false);
+  const shown = all ? lines : lines.slice(0, 10);
+  return (
+    <>
+      <ul className={codes ? 'v-list' : 'v-lines'}>
+        {shown.map((l, k) => (
+          <li key={k}>
+            {codes && <span className="v-codes">{codes[k]} </span>}
+            {l}
+          </li>
+        ))}
+      </ul>
+      {lines.length > shown.length && (
+        <button type="button" className="btn-quiet" onClick={() => setAll(true)}>
+          {t(`Show all ${lines.length}`, `全 ${lines.length} 件を表示`)}
+        </button>
+      )}
+    </>
+  );
+}
+
 const langLabel = (v: Variant) => (v.lang === 'ja' ? t('Japanese', '日本語') : t('English', '英語'));
 
 export default function FindingCard({ f }: { f: Finding }) {
-  const ens = f.variants.filter((v) => v.lang === 'en');
-  const marksFor = (v: Variant) => {
-    // Each English name against the most-used one (the most-used one against the second).
-    if (f.check === 'name' && v.lang === 'en' && f.kind !== 'spelling' && ens.length > 1) return ownWords(v.text, [(v === ens[0] ? ens[1] : ens[0]).text]);
-    return v.marks;
-  };
-  const what = f.what?.map((w) => t(VALUE_LABEL[w as ValueType]?.en ?? w, VALUE_LABEL[w as ValueType]?.ja ?? w)).join('・');
+  const label = (w: string) =>
+    w === 'part' ? t('Model no.', '型式') : w === 'machines' ? t('English names differ between machines', '機種によって英語名が違う') : t(VALUE_LABEL[w as ValueType]?.en ?? w, VALUE_LABEL[w as ValueType]?.ja ?? w);
+  const what = f.what?.map(label).join('・');
+  const byMachine = f.what?.includes('machines');
   const note = f.note ? t(f.note.en, f.note.ja) || f.note.ja || f.note.en : '';
 
   return (
@@ -103,8 +121,8 @@ export default function FindingCard({ f }: { f: Finding }) {
           {f.machines.length > 8 && <span className="tag">+{f.machines.length - 8}</span>}
         </span>
         {f.title && <span className="finding-title">{f.title}</span>}
-        {f.kind && <span className={`tag tag-kind-${f.kind}`}>{t(NAME_KINDS[f.kind].en, NAME_KINDS[f.kind].ja)}</span>}
-        {what && <span className="finding-what">{t(`Differs: ${what}`, `異なる値：${what}`)}</span>}
+        {what && <span className="finding-what">{byMachine ? what : t(`Differs: ${what}`, `異なる値：${what}`)}</span>}
+        {f.check === 'noen' && <span className="finding-what">{t(`${f.variants[0].codes.length} units`, `${f.variants[0].codes.length} 件`)}</span>}
         <span className="finding-copy">
           <CopyButton text={() => findingText(f)} />
         </span>
@@ -117,20 +135,14 @@ export default function FindingCard({ f }: { f: Finding }) {
               <th scope="row">{langLabel(v)}</th>
               <td>
                 <span className="v-text">
-                  <Highlight text={v.text} marks={marksFor(v)} />
+                  <Highlight text={v.text} marks={v.marks} />
                 </span>
-                {v.lines && (
-                  <ul className="v-lines">
-                    {v.lines.map((l, k) => (
-                      <li key={k}>{l}</li>
-                    ))}
-                  </ul>
-                )}
-                {(v.source || v.codes.length > 0 || (f.check === 'name' && v.machines?.length)) && (
+                {v.lines && <Lines lines={v.lines} codes={f.check === 'noen' ? v.codes : undefined} />}
+                {(v.source || (v.codes.length > 0 && f.check !== 'noen') || (byMachine && v.machines?.length)) && (
                   <span className="v-meta">
                     {v.source && <>{v.source} </>}
-                    {f.check === 'name' && v.lang === 'en' && v.machines && <>{v.machines.join(', ')} · </>}
-                    <Codes codes={v.codes} />
+                    {byMachine && v.lang === 'en' && v.machines && <>{v.machines.join(', ')} · </>}
+                    {f.check !== 'noen' && <Codes codes={v.codes} />}
                   </span>
                 )}
               </td>

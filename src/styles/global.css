@@ -446,3 +446,6 @@ mark.hl { background: #ffe58a; color: inherit; padding: 0 1px; box-shadow: 0 0 0
 @media (max-width: 520px) {
   .brand-sep, .brand-sub { display: none; }
 }
+.v-list { margin: 2px 0 6px; padding: 0; list-style: none; font-size: 13px; columns: 2 360px; column-gap: 28px; }
+.v-list li { break-inside: avoid; padding: 1px 0; }
+.tag-kind-content, .tag-kind-detail, .tag-kind-spelling { display: none; }

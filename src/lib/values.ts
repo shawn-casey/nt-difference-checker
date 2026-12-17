@@ -50,7 +50,6 @@ export function readValues(text: string): Found[] {
     add('dia', String(Number(m[1])), m[0]);
     if (m[2]) add('dia', String(Number(m[2])), m[0]);
   }
-  for (const m of t2.matchAll(/(\d+(?:\.\d+)?)\s*mm\s*bar/g)) add('dia', String(Number(m[1])), m[0]);
   for (const m of t2.matchAll(/\b(a[12])\s*-\s*(\d+)\b/g)) add('nose', `${m[1]}-${m[2]}`, m[0]);
   for (const m of t2.matchAll(/(\d+)\s*(?:st\b|stations?\b|-station)/g)) add('st', String(Number(m[1])), m[0]);
   for (const m of t2.matchAll(/(\d+(?:\.\d+)?)\s*mpa/g)) add('mpa', String(Number(m[1])), m[0]);
@@ -139,4 +138,57 @@ export function nameKind(names: string[]): NameKind {
   if (f.every((x) => x === f[0])) return 'spelling';
   const longest = f.reduce((a, b) => (b.length > a.length ? b : a));
   return f.every((x) => longest.startsWith(x)) ? 'detail' : 'content';
+}
+
+// ---------------------------------------------------------------------------
+// Numbers and model codes in an English name, to compare the English names one unit has on
+// different machines. "N3130(φ45-φ10)" → N3130, 45, 10. Commas and units do not matter
+// ("20,480m" = "20480m", "4MPa" = "4.0MPa"); hyphens inside a code do not either ("MTR-3" = "MTR3").
+
+export interface Token {
+  key: string;
+  raw: string;
+  kind: 'code' | 'num';
+}
+
+/** Quantities ("x 2", "2sets") are extra detail, not a different value. */
+const QUANTITY = /\bx\s*\d+\b|(?<![\d,.])\d+\s*sets?\b/gi;
+
+export function numberTokens(text: string): Token[] {
+  const t = normalize(text).toUpperCase().replace(QUANTITY, (q) => ' '.repeat(q.length));
+  const out: Token[] = [];
+  const taken = new Array<boolean>(t.length).fill(false);
+  // Model codes: two or more letters and digits (BR08, MTR-3, ER32), or one letter and four or more
+  // digits (N3130, B1021201). One letter and up to three digits is a size or an axis (S20, L150, X2).
+  for (const m of t.matchAll(/(?<![A-Z0-9])([A-Z]{1,5})-?(\d+(?:\.\d+)?)([A-Z0-9]*)(?![A-Z0-9])/g)) {
+    if (m[1].length === 1 && m[2].replace('.', '').length <= 3) continue;
+    const tail = m[3].replace(/^(MM|KG|KW|W|V|HZ|MPA|MIN|IN|L)$/, '');
+    out.push({ key: m[1] + m[2] + tail, raw: m[0], kind: 'code' });
+    for (let i = m.index; i < m.index + m[0].length; i++) taken[i] = true;
+  }
+  for (const m of t.matchAll(/\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?/g)) {
+    if (taken[m.index]) continue;
+    out.push({ key: String(Number(m[0].replace(/,/g, ''))), raw: m[0], kind: 'num' });
+  }
+  return out;
+}
+
+/**
+ * Two names disagree when both give codes and each has one the other lacks, or the same for numbers.
+ * One name adding detail to the other, or one giving a model and the other a wattage, is not a conflict.
+ */
+export function tokensConflict(a: Token[], b: Token[]): boolean {
+  return (['code', 'num'] as const).some((kind) => {
+    const A = new Set(a.filter((x) => x.kind === kind).map((x) => x.key));
+    const B = new Set(b.filter((x) => x.kind === kind).map((x) => x.key));
+    return A.size > 0 && B.size > 0 && [...A].some((k) => !B.has(k)) && [...B].some((k) => !A.has(k));
+  });
+}
+
+/** The tokens of one name that make it disagree with another (same kind, missing from the other). */
+export function conflictingTokens(mine: Token[], other: Token[]): Token[] {
+  return mine.filter((x) => {
+    const theirs = other.filter((y) => y.kind === x.kind);
+    return theirs.length > 0 && !theirs.some((y) => y.key === x.key);
+  });
 }

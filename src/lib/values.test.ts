@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { flat, nameKind, partConflict, partNumbers, readValues, sameValue, valueConflicts } from './values';
+import { flat, nameKind, numberTokens, partConflict, partNumbers, readValues, sameValue, tokensConflict, valueConflicts } from './values';
 
 describe('readValues', () => {
   it('reads speed, power, diameter, nose, stations, pressure and wattage', () => {
@@ -25,7 +25,6 @@ describe('readValues', () => {
 
   it('reads both ends of a range and bar capacity', () => {
     expect(readValues('φ15 - 42').map((f) => f.value)).toEqual(['15', '42']);
-    expect(readValues('for 80mm bar capacity').map((f) => f.value)).toEqual(['80']);
   });
 });
 
@@ -69,5 +68,26 @@ describe('nameKind', () => {
     expect(nameKind(['Coolant gun', 'COOLANT-GUN'])).toBe('spelling');
     expect(nameKind(['Coolant gun', 'Coolant gun with hose'])).toBe('detail');
     expect(nameKind(['Plate language: Danish', 'Plate language: German'])).toBe('content');
+  });
+});
+
+describe('numberTokens', () => {
+  it('ignores commas, units and hyphens in codes', () => {
+    const k = (s: string) => numberTokens(s).map((x) => x.key);
+    expect(k('8MB 20,480m / 4,000pcs')).toEqual(['8', '20480', '4000']);
+    expect(k('pump MTR-3')).toEqual(['MTR3']);
+    expect(k('Tool Holder N1111(φ45-φ12)')).toEqual(['N1111', '45', '12']);
+  });
+  it('flags names that disagree, not names that add detail', () => {
+    const c = (a: string, b: string) => tokensConflict(numberTokens(a), numberTokens(b));
+    expect(c('Electricity : 200V / 60Hz', 'Electricity : 220V / 60Hz')).toBe(true);
+    expect(c('Tool Holder N1111(φ45-φ12)', 'Tool Holder M1111(φ45-φ12)')).toBe(true);
+    expect(c('Magazine 120pcs', 'Magazine 120 pcs instead of 80pcs')).toBe(false);
+    expect(c('Pressure =< 4MPa', 'Pressure =< 4.0MPa')).toBe(false);
+    expect(c('Coolant pump 180w', 'Coolant pump 180W')).toBe(false);
+    expect(c('Pump MTR-3', 'Pump 1,100W x 2sets')).toBe(false);
+    expect(c('Capacity DIA.71mm x L150mm', 'Capacity DIA.15-71mm x L30-150mm')).toBe(false);
+    expect(c('Holder (S20)', 'Holder (S25.4)')).toBe(true);
+    expect(c('Chuck (BR10)', 'Chuck (BR08)')).toBe(true);
   });
 });

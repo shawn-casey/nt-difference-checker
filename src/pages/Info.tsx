@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import CopyButton from '../components/CopyButton';
 import { SPEC_SEARCH_URL } from '../components/Layout';
 import { t } from '../i18n';
-import { CHECKS, NAME_KINDS } from '../lib/findings';
+import { CHECKS } from '../lib/findings';
 
 function Prompt({ title, text }: { title: string; text: string }) {
   return (
@@ -87,14 +87,10 @@ export default function Info() {
           ))}
         </ul>
         <p className="small muted" style={{ marginTop: 12 }}>
-          {t('Several English names are sorted into: ', '英語名の不統一は次の3つに分かれます：')}
-          {(['content', 'detail', 'spelling'] as const).map((k, i) => (
-            <span key={k}>
-              {i > 0 && '、'}
-              {t(NAME_KINDS[k].en, NAME_KINDS[k].ja)}（{t(NAME_KINDS[k].enHelp, NAME_KINDS[k].jaHelp)}）
-            </span>
-          ))}
-          {t('. Start with Different content.', '。まずは「内容が異なる」から確認してください。')}
+          {t(
+            'The unit-table checks only look at units on overseas quotations: 見積 非表示 and ONELINE非表示 are not 1, and the maintenance memo does not mark the code as unused. Units hidden from overseas quotations never needed an English name. Different wording of the same option on different machines ("bar cap. 51mm" / "for bar capacity 51mm") is not listed; only names that disagree on a number or model number are.',
+            'ユニット表のチェックは海外向けの見積に出るユニットだけが対象です（見積 非表示・ONELINE非表示が1でなく、メンテナンス用メモで「使用していない」となっていないもの）。海外の見積に出ないユニットには英語名は不要なためです。また、同じオプションの英語の書き方が機種によって違うだけのもの（「bar cap. 51mm」と「for bar capacity 51mm」など）は載せず、数値や型式が食い違うものだけを載せています。',
+          )}
         </p>
       </section>
 
@@ -187,7 +183,7 @@ export default function Info() {
         <h2>{t('Where the data comes from', 'データの出どころ')}</h2>
         <ul>
           <li>{t('Manuals: the spec master Excel (the same file Spec Search publishes). Rows marked "cf" are the differences.', '取説：仕様表マスターの Excel（仕様検索と同じファイル）。「cf」の行が相違点です。')}</li>
-          <li>{t('Unit names: the "Unit name" sheet (AS400 export). Values and model numbers are compared on every row; several English names and missing English names only on rows shown on quotations (見積 非表示 is not 1).', 'ユニット名：「Unit name」シート（AS400出力）。数値・型式は全行、英語名の不統一・英語名なしは見積に表示される行（見積 非表示が1でない行）だけを対象にしています。')}</li>
+          <li>{t('Unit names: the "Unit name" sheet (AS400 export), rows on overseas quotations only (see above).', 'ユニット名：「Unit name」シート（AS400出力）。海外向けの見積に出る行だけ（上記）。')}</li>
           <li>{t('The Excel files are read in your browser and are not uploaded; only the differences are stored, behind the password.', 'Excel ファイルはブラウザ内で読み込むだけで送信されません。保存されるのは相違点だけで、パスワードで保護されています。')}</li>
         </ul>
       </section>

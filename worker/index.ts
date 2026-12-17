@@ -39,7 +39,7 @@ const MAX_AGE: Record<Role, number> = { view: 60 * 60 * 24 * 30, editor: 60 * 60
 const KEEP_VERSIONS = 30;
 const MAX_BODY = 20 * 1024 * 1024;
 const MAX_BY = 100;
-const CHECK_IDS = ['manual', 'value', 'part', 'noen', 'name'];
+const CHECK_IDS = ['manual', 'number', 'noen'];
 
 /** "Updated by": required on every publish and rollback. */
 const byOf = (v: unknown) => (typeof v === 'string' ? v.trim().slice(0, MAX_BY) : '');

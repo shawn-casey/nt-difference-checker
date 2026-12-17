@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import FindingCard from '../components/FindingCard';
 import { t } from '../i18n';
 import { fetchChecks, when, type Load } from '../lib/api';
-import { allFindings, CHECKS, NAME_KINDS, type CheckId, type Finding } from '../lib/findings';
+import { allFindings, CHECKS, type CheckId, type Finding } from '../lib/findings';
 
 const PAGE = 50;
 const fold = (s: string) => s.normalize('NFKC').toLowerCase();
@@ -35,16 +35,12 @@ export default function Findings() {
   const check: CheckId = picked && CHECKS.some((c) => c.id === picked) ? picked : (CHECKS.find((c) => counts[c.id])?.id ?? 'manual');
   const machine = params.get('m') ?? '';
   const q = params.get('q') ?? '';
-  const kind = params.get('k') ?? (check === 'name' ? 'content' : '');
 
   const set = (k: string, v: string) => {
     const next = new URLSearchParams(params);
     if (v) next.set(k, v);
     else next.delete(k);
-    if (k === 'c') {
-      next.delete('k');
-      next.delete('m');
-    }
+    if (k === 'c') next.delete('m');
     setParams(next, { replace: true });
     setLimit(PAGE);
   };
@@ -53,14 +49,8 @@ export default function Findings() {
   const machines = useMemo(() => [...new Set(inCheck.flatMap((f) => f.machines))].sort((a, b) => a.localeCompare(b, 'ja')), [inCheck]);
   const shown = useMemo(() => {
     const words = fold(q).split(/\s+/).filter(Boolean);
-    return inCheck.filter((f) => (!machine || f.machines.includes(machine)) && (!kind || f.kind === kind) && words.every((w) => hay(f).includes(w)));
-  }, [inCheck, machine, kind, q]);
-  const kindCounts = useMemo(() => {
-    const c: Record<string, number> = {};
-    for (const f of inCheck) if (f.kind && (!machine || f.machines.includes(machine))) c[f.kind] = (c[f.kind] ?? 0) + 1;
-    return c;
-  }, [inCheck, machine]);
-
+    return inCheck.filter((f) => (!machine || f.machines.includes(machine)) && words.every((w) => hay(f).includes(w)));
+  }, [inCheck, machine, q]);
   const meta = CHECKS.find((c) => c.id === check)!;
   const part = data?.[meta.source];
 
@@ -136,15 +126,6 @@ export default function Findings() {
                     </option>
                   ))}
                 </select>
-                {check === 'name' && (
-                  <div className="seg seg-sm" role="group" aria-label={t('Kind of difference', '違いの種類')}>
-                    {(['content', 'detail', 'spelling'] as const).map((k) => (
-                      <button key={k} type="button" aria-pressed={kind === k} title={t(NAME_KINDS[k].enHelp, NAME_KINDS[k].jaHelp)} onClick={() => set('k', k)}>
-                        {t(NAME_KINDS[k].en, NAME_KINDS[k].ja)} {kindCounts[k] ?? 0}
-                      </button>
-                    ))}
-                  </div>
-                )}
                 <span className="result-count">{t(`${shown.length.toLocaleString()} shown`, `${shown.length.toLocaleString()} 件`)}</span>
               </div>
 
