@@ -3,6 +3,7 @@ import { t } from '../i18n';
 import CopyButton from './CopyButton';
 import type { Finding, Variant } from '../lib/findings';
 import { VALUE_LABEL } from '../lib/unitTable';
+import { CONCEPT_LABEL, type Concept } from '../lib/specCheck';
 import type { ValueType } from '../lib/values';
 
 /**
@@ -65,11 +66,7 @@ export function findingText(f: Finding): string {
   const lines = [`${f.machines.join(', ')}${f.title ? ' / ' + f.title : ''}`];
   if (f.note) lines.push(f.note.ja || f.note.en);
   for (const v of f.variants) {
-    if (f.check === 'noen') {
-      v.lines?.forEach((l, i) => lines.push(`${v.codes[i]}  ${l}`));
-      continue;
-    }
-    lines.push(`${v.lang === 'ja' ? '日本語' : '英語'}: ${v.text}${v.lines ? ' = ' + v.lines.join(' ; ') : ''}`);
+    lines.push(`${v.lang === 'ja' ? '日本語' : v.lang === 'en' ? '英語' : '仕様表'}: ${v.text}${v.lines ? ' = ' + v.lines.join(' ; ') : ''}`);
     if (v.source) lines.push(`  ${v.source}`);
     if (v.machines?.length) lines.push(`  機種: ${v.machines.join(', ')}`);
     if (v.codes.length) lines.push(`  細目コード: ${v.codes.join(', ')}`);
@@ -78,17 +75,14 @@ export function findingText(f: Finding): string {
 }
 
 /** A long list (units without an English name): the first 10, then the rest on request. */
-function Lines({ lines, codes }: { lines: string[]; codes?: string[] }) {
+function Lines({ lines }: { lines: string[] }) {
   const [all, setAll] = useState(false);
   const shown = all ? lines : lines.slice(0, 10);
   return (
     <>
-      <ul className={codes ? 'v-list' : 'v-lines'}>
+      <ul className="v-lines">
         {shown.map((l, k) => (
-          <li key={k}>
-            {codes && <span className="v-codes">{codes[k]} </span>}
-            {l}
-          </li>
+          <li key={k}>{l}</li>
         ))}
       </ul>
       {lines.length > shown.length && (
@@ -100,13 +94,16 @@ function Lines({ lines, codes }: { lines: string[]; codes?: string[] }) {
   );
 }
 
-const langLabel = (v: Variant) => (v.lang === 'ja' ? t('Japanese', '日本語') : t('English', '英語'));
+const langLabel = (v: Variant) => (v.lang === 'ja' ? t('Japanese', '日本語') : v.lang === 'en' ? t('English', '英語') : t('Spec list', '仕様表'));
 
 export default function FindingCard({ f }: { f: Finding }) {
-  const label = (w: string) =>
-    w === 'part' ? t('Model no.', '型式') : w === 'machines' ? t('English names differ between machines', '機種によって英語名が違う') : t(VALUE_LABEL[w as ValueType]?.en ?? w, VALUE_LABEL[w as ValueType]?.ja ?? w);
+  const label = (w: string) => {
+    if (w === 'part') return t('Model no.', '型式');
+    if (w === 'L' || w === 'R') return t(`${w} spindle`, `${w}側`);
+    const l = f.check === 'spec' ? CONCEPT_LABEL[w as Concept] : VALUE_LABEL[w as ValueType];
+    return l ? t(l.en, l.ja) : w;
+  };
   const what = f.what?.map(label).join('・');
-  const byMachine = f.what?.includes('machines');
   const note = f.note ? t(f.note.en, f.note.ja) || f.note.ja || f.note.en : '';
 
   return (
@@ -121,8 +118,7 @@ export default function FindingCard({ f }: { f: Finding }) {
           {f.machines.length > 8 && <span className="tag">+{f.machines.length - 8}</span>}
         </span>
         {f.title && <span className="finding-title">{f.title}</span>}
-        {what && <span className="finding-what">{byMachine ? what : t(`Differs: ${what}`, `異なる値：${what}`)}</span>}
-        {f.check === 'noen' && <span className="finding-what">{t(`${f.variants[0].codes.length} units`, `${f.variants[0].codes.length} 件`)}</span>}
+        {what && <span className="finding-what">{t(`Differs: ${what}`, `異なる値：${what}`)}</span>}
         <span className="finding-copy">
           <CopyButton text={() => findingText(f)} />
         </span>
@@ -137,12 +133,11 @@ export default function FindingCard({ f }: { f: Finding }) {
                 <span className="v-text">
                   <Highlight text={v.text} marks={v.marks} />
                 </span>
-                {v.lines && <Lines lines={v.lines} codes={f.check === 'noen' ? v.codes : undefined} />}
-                {(v.source || (v.codes.length > 0 && f.check !== 'noen') || (byMachine && v.machines?.length)) && (
+                {v.lines && <Lines lines={v.lines} />}
+                {(v.source || v.codes.length > 0) && (
                   <span className="v-meta">
                     {v.source && <>{v.source} </>}
-                    {byMachine && v.lang === 'en' && v.machines && <>{v.machines.join(', ')} · </>}
-                    {f.check !== 'noen' && <Codes codes={v.codes} />}
+                    <Codes codes={v.codes} />
                   </span>
                 )}
               </td>

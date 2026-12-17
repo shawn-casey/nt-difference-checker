@@ -88,8 +88,8 @@ export default function Info() {
         </ul>
         <p className="small muted" style={{ marginTop: 12 }}>
           {t(
-            'The unit-table checks only look at units on overseas quotations: 見積 非表示 and ONELINE非表示 are not 1, and the maintenance memo does not mark the code as unused. Units hidden from overseas quotations never needed an English name. Different wording of the same option on different machines ("bar cap. 51mm" / "for bar capacity 51mm") is not listed; only names that disagree on a number or model number are.',
-            'ユニット表のチェックは海外向けの見積に出るユニットだけが対象です（見積 非表示・ONELINE非表示が1でなく、メンテナンス用メモで「使用していない」となっていないもの）。海外の見積に出ないユニットには英語名は不要なためです。また、同じオプションの英語の書き方が機種によって違うだけのもの（「bar cap. 51mm」と「for bar capacity 51mm」など）は載せず、数値や型式が食い違うものだけを載せています。',
+            'Japanese vs English covers units on overseas quotations (見積 非表示 and ONELINE非表示 not 1, not marked unused in the maintenance memo). Unit names vs spec list compares spindle and turret units with the values read from the manuals for the same machine; catalog rows are not used, and machines or items the master does not cover are skipped.',
+            '日本語と英語のチェックは、海外向けの見積に出るユニットが対象です（見積 非表示・ONELINE非表示が1でなく、メンテナンス用メモで「使用していない」となっていないもの）。ユニット名と仕様表のチェックは、主軸・タレットのユニットを、同じ機種の取説から読み取った値と比べます。カタログの行は使わず、マスターに無い機種・項目は比べません。',
           )}
         </p>
       </section>
@@ -183,7 +183,7 @@ export default function Info() {
         <h2>{t('Where the data comes from', 'データの出どころ')}</h2>
         <ul>
           <li>{t('Manuals: the spec master Excel (the same file Spec Search publishes). Rows marked "cf" are the differences.', '取説：仕様表マスターの Excel（仕様検索と同じファイル）。「cf」の行が相違点です。')}</li>
-          <li>{t('Unit names: the "Unit name" sheet (AS400 export), rows on overseas quotations only (see above).', 'ユニット名：「Unit name」シート（AS400出力）。海外向けの見積に出る行だけ（上記）。')}</li>
+          <li>{t('Unit names: the "Unit name" sheet (AS400 export).', 'ユニット名：「Unit name」シート（AS400出力）。')}</li>
           <li>{t('The Excel files are read in your browser and are not uploaded; only the differences are stored, behind the password.', 'Excel ファイルはブラウザ内で読み込むだけで送信されません。保存されるのは相違点だけで、パスワードで保護されています。')}</li>
         </ul>
       </section>

@@ -41,7 +41,7 @@ const part = (text: string) => ({
   at: '2026-12-17T00:00:00Z',
   by: 'Tester',
   rows: 1,
-  findings: [{ key: `noen|U\u0000${text}`, check: 'noen', machines: ['XX-100'], title: 'U', variants: [{ lang: 'ja', text, codes: ['1'] }] }],
+  findings: [{ key: `jaen|U\u0000${text}`, check: 'jaen', machines: ['XX-100'], title: 'U', variants: [{ lang: 'ja', text, codes: ['1'] }] }],
 });
 
 async function publish(e: Env, cookie: string, base: number, text: string) {
@@ -79,7 +79,7 @@ describe('worker', () => {
     expect(after.unit.findings[0].variants[0].text).toBe('A');
     const versions = (await (await call(e, '/api/admin/versions', { headers: { cookie: ed } })).json()) as { versions: { v: number; counts: Record<string, number> }[] };
     expect(versions.versions.map((v) => v.v)).toEqual([3, 2, 1]);
-    expect(versions.versions[0].counts).toEqual({ noen: 1 });
+    expect(versions.versions[0].counts).toEqual({ jaen: 1 });
   });
 
   it('refuses malformed findings', async () => {

@@ -4,7 +4,7 @@
  * than on their words. Two names disagree on a type only when both state it and no value matches.
  */
 
-export type ValueType = 'speed' | 'kw' | 'dia' | 'nose' | 'st' | 'mpa' | 'watt';
+export type ValueType = 'speed' | 'kw' | 'dia' | 'nose' | 'st' | 'mpa' | 'watt' | 'volt' | 'hz' | 'axis';
 
 export interface Found {
   type: ValueType;
@@ -54,6 +54,9 @@ export function readValues(text: string): Found[] {
   for (const m of t2.matchAll(/(\d+)\s*(?:st\b|stations?\b|-station)/g)) add('st', String(Number(m[1])), m[0]);
   for (const m of t2.matchAll(/(\d+(?:\.\d+)?)\s*mpa/g)) add('mpa', String(Number(m[1])), m[0]);
   for (const m of t2.matchAll(/(\d[\d,]*)\s*w\b/g)) add('watt', num(m[1]), m[0]);
+  for (const m of t2.matchAll(/(?<![a-z\d])(\d{3})\s*v\b/g)) add('volt', m[1], m[0]);
+  for (const m of t2.matchAll(/(?<![\d/])(50|60)\s*hz\b/g)) add('hz', m[1], m[0]);
+  for (const m of t2.matchAll(/(?<![\d.])(\d)\s*(?:軸(?!移動)|axis\b|axes\b)/g)) add('axis', m[1], m[0]);
   return out;
 }
 
@@ -65,7 +68,7 @@ export function sameValue(a: string, b: string): boolean {
   if (a !== '' && b !== '' && !Number.isNaN(fa) && !Number.isNaN(fb) && Math.abs(fa - fb) <= 0.06) return true;
   const sa = a.replace('.0', '');
   const sb = b.replace('.0', '');
-  const glued = (long: string, short: string) => long.length > short.length && short.length >= 2 && (long.startsWith(short) || long.endsWith(short));
+  const glued = (long: string, short: string) => long.length >= 5 && long.length > short.length && short.length >= 2 && (long.startsWith(short) || long.endsWith(short));
   return glued(sa, sb) || glued(sb, sa);
 }
 
@@ -87,7 +90,14 @@ export function valueConflicts(ja: string, en: string): ValueConflict[] {
     const ja2 = a.filter((f) => f.type === type);
     const en2 = b.filter((f) => f.type === type);
     if (!en2.length) continue;
-    if (!ja2.some((x) => en2.some((y) => sameValue(x.value, y.value)))) out.push({ type, ja: ja2, en: en2 });
+    // Diameters come in sets (φ45-φ10): each side naming one the other lacks is a conflict.
+    // Other values: a conflict when none of them match.
+    const lacks = (xs: Found[], ys: Found[]) => xs.filter((x) => !ys.some((y) => sameValue(x.value, y.value)));
+    if (type === 'dia') {
+      const a2 = lacks(ja2, en2);
+      const b2 = lacks(en2, ja2);
+      if (a2.length && b2.length) out.push({ type, ja: a2, en: b2 });
+    } else if (!ja2.some((x) => en2.some((y) => sameValue(x.value, y.value)))) out.push({ type, ja: ja2, en: en2 });
   }
   return out;
 }
@@ -107,6 +117,8 @@ export function partNumbers(text: string): string[] {
     if (/^[A-Z]\d{1,2}$/.test(p)) continue; // A2, B8: sizes and positions, not part numbers
     out.add(p);
   }
+  // Maker part numbers written as digits only ("803056235").
+  for (const m of t.matchAll(/(?<![A-Z0-9.,])(\d{7,})(?![0-9.,])/g)) out.add(m[1]);
   return [...out];
 }
 

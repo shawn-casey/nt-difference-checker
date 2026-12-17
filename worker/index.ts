@@ -39,7 +39,7 @@ const MAX_AGE: Record<Role, number> = { view: 60 * 60 * 24 * 30, editor: 60 * 60
 const KEEP_VERSIONS = 30;
 const MAX_BODY = 20 * 1024 * 1024;
 const MAX_BY = 100;
-const CHECK_IDS = ['manual', 'number', 'noen'];
+const CHECK_IDS = ['manual', 'jaen', 'spec'];
 
 /** "Updated by": required on every publish and rollback. */
 const byOf = (v: unknown) => (typeof v === 'string' ? v.trim().slice(0, MAX_BY) : '');
@@ -134,14 +134,14 @@ function validPart(p: unknown, source: string): string | null {
 
 function validateData(data: unknown): string | null {
   if (!data || typeof data !== 'object') return 'No data.';
-  const d = data as { manual?: unknown; unit?: unknown };
+  const d = data as { manual?: unknown; unit?: unknown; cross?: unknown };
   if (!d.manual && !d.unit) return 'No findings.';
-  return validPart(d.manual, 'manual') ?? validPart(d.unit, 'unit');
+  return validPart(d.manual, 'manual') ?? validPart(d.unit, 'unit') ?? validPart(d.cross, 'cross');
 }
 
-function countsOf(d: { manual?: Part; unit?: Part }): Record<string, number> {
+function countsOf(d: { manual?: Part; unit?: Part; cross?: Part }): Record<string, number> {
   const c: Record<string, number> = {};
-  for (const f of [...(d.manual?.findings ?? []), ...(d.unit?.findings ?? [])]) c[f.check] = (c[f.check] ?? 0) + 1;
+  for (const f of [...(d.manual?.findings ?? []), ...(d.unit?.findings ?? []), ...(d.cross?.findings ?? [])]) c[f.check] = (c[f.check] ?? 0) + 1;
   return c;
 }
 
@@ -205,7 +205,7 @@ async function api(req: Request, env: Env, path: string): Promise<Response> {
     if (badPost(req)) return json({ error: 'bad request' }, 400);
     const len = Number(req.headers.get('content-length') ?? '0');
     if (len > MAX_BODY) return json({ error: 'too-large' }, 413);
-    let body: { base?: number | null; note?: string; by?: string; data?: { manual?: Part; unit?: Part } };
+    let body: { base?: number | null; note?: string; by?: string; data?: { manual?: Part; unit?: Part; cross?: Part } };
     try {
       body = await req.json();
     } catch {
@@ -227,7 +227,7 @@ async function api(req: Request, env: Env, path: string): Promise<Response> {
       counts: countsOf(data),
       files: { manual: data.manual?.file, unit: data.unit?.file },
     };
-    await store(env, index, info, JSON.stringify({ manual: data.manual, unit: data.unit, version: info.v, updated: info.at }));
+    await store(env, index, info, JSON.stringify({ manual: data.manual, unit: data.unit, cross: data.cross, version: info.v, updated: info.at }));
     return json({ ok: true, version: info });
   }
 

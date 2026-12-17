@@ -5,6 +5,7 @@ import { t } from '../i18n';
 import { fetchChecks, onSessionChange, publish, rememberedName, rememberName, rollback, session, versions, when, type VersionInfo } from '../lib/api';
 import { CHECKS, type CheckData, type SourcePart } from '../lib/findings';
 import { manualFindings, readMaster } from '../lib/specMaster';
+import { specFacts, specFindings, unitFacts, type SpecFact, type UnitFact } from '../lib/specCheck';
 import { findUnitSheet, readUnitRows, unitFindings, type ColumnReport } from '../lib/unitTable';
 
 type Sheets = { sheet: string; data: unknown[][] }[];
@@ -104,7 +105,8 @@ export default function Update() {
       if (rep.missing.length) return setUnit({ file: file.name, extra: rep, error: t('Some headers are missing (see below). Rename the column back, or tell the site’s maintainer.', '見つからない見出しがあります（下の表）。列名を元に戻すか、サイト管理者に連絡してください。') });
       const rows = readUnitRows(sheets, rep);
       const findings = unitFindings(rows);
-      setUnit({ file: file.name, extra: rep, part: { file: file.name, at: now, by: name, rows: rows.length, findings, columns: Object.fromEntries(rep.columns.map((c) => [c.spec.header, c.letter])) } });
+      const facts = unitFacts(rows.filter((r) => r.quoted));
+      setUnit({ file: file.name, extra: rep, part: { file: file.name, at: now, by: name, rows: rows.length, findings, facts, columns: Object.fromEntries(rep.columns.map((c) => [c.spec.header, c.letter])) } });
     } catch (e) {
       setUnit({ file: file.name, error: t('Could not read this file: ', 'ファイルを読み込めませんでした：') + String(e) });
     }
@@ -117,19 +119,32 @@ export default function Update() {
       const m = readMaster(await readSheets(file));
       if (!m) return setManual({ file: file.name, error: t('No Specs sheet with the spec master headers was found.', '仕様表マスターの見出しがある Specs シートが見つかりません。') });
       if (m.missing.length) return setManual({ file: file.name, error: t('Missing columns: ', '列がありません：') + m.missing.join('、') });
-      setManual({ file: file.name, part: { file: file.name, at: now, by: name, rows: m.recs.length, findings: manualFindings(m.recs) } });
+      setManual({ file: file.name, part: { file: file.name, at: now, by: name, rows: m.recs.length, findings: manualFindings(m.recs), facts: specFacts(m.recs) } });
     } catch (e) {
       setManual({ file: file.name, error: t('Could not read this file: ', 'ファイルを読み込めませんでした：') + String(e) });
     }
   }
 
   const ready = !!(unit?.part || manual?.part);
+  const nextManual = manual?.part ? { ...manual.part, by: name } : current?.manual;
+  const nextUnit = unit?.part ? { ...unit.part, by: name } : current?.unit;
+  // Unit names vs spec list: needs the values of both files (older publishes have none).
+  const crossReady = !!(nextManual?.facts && nextUnit?.facts);
   const next: CheckData = {
-    manual: manual?.part ? { ...manual.part, by: name } : current?.manual,
-    unit: unit?.part ? { ...unit.part, by: name } : current?.unit,
+    manual: nextManual,
+    unit: nextUnit,
+    cross: crossReady
+      ? {
+          file: `${nextUnit!.file} × ${nextManual!.file}`,
+          at: now,
+          by: name,
+          rows: nextUnit!.facts!.length,
+          findings: specFindings(nextUnit!.facts as UnitFact[], nextManual!.facts as SpecFact[]),
+        }
+      : undefined,
   };
-  const before = { ...counts(current?.manual), ...counts(current?.unit) };
-  const after = { ...counts(next.manual), ...counts(next.unit) };
+  const before = { ...counts(current?.manual), ...counts(current?.unit), ...counts(current?.cross) };
+  const after = { ...counts(next.manual), ...counts(next.unit), ...counts(next.cross) };
 
   async function doPublish() {
     if (!ready || !name || busy) return;
@@ -241,6 +256,14 @@ export default function Update() {
               })}
             </tbody>
           </table>
+          {!crossReady && (
+            <p className="small muted" style={{ marginTop: 10 }}>
+              {t(
+                'Unit names vs spec list needs both files from this version of the site: upload the one not chosen above as well.',
+                '「ユニット名と仕様表」には両方のファイルが必要です。上で選んでいない方のファイルもアップロードしてください。',
+              )}
+            </p>
+          )}
           <div className="spec-admin-fields" style={{ marginTop: 14 }}>
             <label className="spec-admin-note">
               {t('Note (optional)', 'メモ（任意）')}

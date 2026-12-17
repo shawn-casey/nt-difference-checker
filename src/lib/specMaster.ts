@@ -4,6 +4,7 @@
  * manuals disagree) becomes a finding, rows that share a conflict note being one finding.
  */
 import type { Finding, Variant } from './findings';
+export type { Rec as MasterRec };
 
 type Key = 'id' | 'm' | 'e' | 'l' | 'g' | 'i' | 'o' | 'v' | 'u' | 'r' | 'd' | 'p' | 's' | 'c' | 'cj';
 type Rec = Record<Key, string>;
