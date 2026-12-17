@@ -1,0 +1,26 @@
+# Logs
+logs
+*.log
+npm-debug.log*
+
+node_modules
+dist
+*.local
+.wrangler
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.sw?
+
+# Local Worker secrets for `wrangler dev`
+.dev.vars*
+
+# The company data is private: it lives in Cloudflare KV, never in this repo.
+# Local copies here are used only by the data tests.
+private/
+*.xlsx
+*.xlsm
+*.xls
