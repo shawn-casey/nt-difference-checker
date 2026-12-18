@@ -44,7 +44,7 @@ export function hiddenReason(f: Finding): Hidden | null {
 const doc = (v?: Variant) => (v?.source ?? '').split(/[\s,]/)[0];
 const fold = (s: string) => s.normalize('NFKC').replace(/\s+/g, ' ').trim();
 
-function groupKey(f: Finding): { key: string; title: string; docs?: string } {
+function baseKey(f: Finding): { key: string; title: string; docs?: string } {
   if (f.check === 'manual') {
     const en = doc(f.variants.find((v) => v.lang === 'en'));
     const ja = doc(f.variants.find((v) => v.lang === 'ja'));
@@ -56,34 +56,62 @@ function groupKey(f: Finding): { key: string; title: string; docs?: string } {
   return { key: `jaen|${title}`, title };
 }
 
+/** Unit names: the same differing values ("24 ST" vs "12 stations") on another unit name is the same mistake. */
+const markKey = (f: Finding) =>
+  f.check === 'jaen' ? `jaenmarks|${f.variants.map((v) => [...new Set(v.marks ?? [])].map((m) => m.normalize('NFKC').toLowerCase().replace(/\s+/g, '')).sort().join(',')).join('|')}` : '';
+
 export function groupFindings(findings: Finding[]): { groups: Group[]; hidden: number } {
-  const map = new Map<string, Group>();
-  let hidden = 0;
-  for (const f of findings) {
-    if (hiddenReason(f)) {
-      hidden++;
-      continue;
+  const shown = findings.filter((f) => !hiddenReason(f));
+  const hidden = findings.length - shown.length;
+  // Union-find: findings that share a card key or (unit names) the same differing values.
+  const parent = shown.map((_, i) => i);
+  const root = (i: number): number => (parent[i] === i ? i : (parent[i] = root(parent[i])));
+  const firstBy = new Map<string, number>();
+  shown.forEach((f, i) => {
+    for (const k of [baseKey(f).key, markKey(f)]) {
+      if (!k) continue;
+      const j = firstBy.get(k);
+      if (j === undefined) firstBy.set(k, i);
+      else parent[root(i)] = root(j);
     }
-    const k = groupKey(f);
-    const g = map.get(k.key) ?? { key: k.key, check: f.check, machines: [], title: k.title, docs: k.docs, items: [] };
+  });
+  const map = new Map<number, Group>();
+  shown.forEach((f, i) => {
+    const r = root(i);
+    const k = baseKey(f);
+    const g = map.get(r) ?? { key: k.key, check: f.check, machines: [], title: '', docs: k.docs, items: [] };
     g.items.push(f);
     for (const m of f.machines) if (!g.machines.includes(m)) g.machines.push(m);
-    map.set(k.key, g);
-  }
+    const titles = new Set(g.title ? g.title.split(' / ') : []);
+    titles.add(k.title);
+    g.title = [...titles].join(' / ');
+    map.set(r, g);
+  });
   const groups = [...map.values()];
   for (const g of groups) g.machines.sort((a, b) => a.localeCompare(b, 'ja'));
   groups.sort((a, b) => b.items.length - a.items.length || (a.machines[0] ?? '').localeCompare(b.machines[0] ?? '', 'ja') || a.title.localeCompare(b.title, 'ja'));
   return { groups, hidden };
 }
 
-/** The values that differ, side by side: "BR10 ⇔ BR08". '' when the item has no marked values. */
-export function fixLine(f: Finding): { left: string; right: string; leftLang: Variant['lang']; rightLang: Variant['lang'] } | null {
-  if (f.check === 'manual') return null; // the conflict note says it
-  const a = f.variants[0];
-  const b = f.check === 'spec' ? f.variants.find((v) => v.lang === 'spec') : f.variants.find((v) => v.lang === 'en');
-  if (!a || !b) return null;
-  const left = [...new Set(a.marks ?? [])].join(', ');
-  const right = b.lang === 'spec' ? b.text : [...new Set(b.marks ?? [])].join(', ');
-  if (!left || !right) return null;
-  return { left, right, leftLang: a.lang, rightLang: b.lang };
+/**
+ * For two texts that should say the same (a manual value in English and in Japanese): the numbers
+ * and codes each has that the other lacks, to highlight. "A2-8" vs "A1-8" → A2-8 / A1-8;
+ * "40 L (10.57 gal)" vs "35 L" → 40 / 35 (what is in brackets is left out). Single characters are
+ * left out too (they would light up every "3" in the text).
+ */
+export function diffMarks(a: string, b: string): [string[], string[]] {
+  const tokens = (s: string) => [...s.normalize('NFKC').matchAll(/[A-Za-zφΦ]*\d+(?:[.,/:-]\d+)*[A-Za-z]*/g)].map((m) => m[0]);
+  const key = (t: string) => t.toLowerCase().replace(/,/g, '');
+  // Brackets hold conversions and remarks ("(1.57 in)", "(S2 15min)"): compare the main values only.
+  const main = (s: string) => {
+    let t = s.normalize('NFKC');
+    for (let k = 0; k < 3; k++) t = t.replace(/\([^()]*\)/g, ' ');
+    return t;
+  };
+  const ta = tokens(main(a));
+  const tb = tokens(main(b));
+  const ka = new Set(ta.map(key));
+  const kb = new Set(tb.map(key));
+  const only = (ts: string[], other: Set<string>) => [...new Set(ts.filter((t) => t.length >= 2 && !other.has(key(t))))];
+  return [only(ta, kb), only(tb, ka)];
 }

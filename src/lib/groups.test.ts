@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Finding } from './findings';
-import { fixLine, groupFindings, hiddenReason } from './groups';
+import { diffMarks, groupFindings, hiddenReason } from './groups';
 
 // Made-up machines and values: the real data is private.
 const manual = (machine: string, item: string, en: string, ja: string, docs = ['E1', 'J1']): Finding => ({
@@ -53,7 +53,18 @@ describe('what is shown', () => {
     expect(groups[0].docs).toBe('E1 / J1');
   });
 
-  it('says what differs in one line', () => {
-    expect(fixLine(unit('CD-2', 'Chuck', 'BR10 chuck', 'chuck (BR08)', 'BR10', 'BR08', '1'))).toMatchObject({ left: 'BR10', right: 'BR08', leftLang: 'ja', rightLang: 'en' });
+  it('puts the same differing values on other unit names on the same card', () => {
+    const upper = unit('CD-2', 'Upper turret', '12角タレット24 ST', '12 stations turret', '24 st', '12 stations', '1');
+    const lower = unit('CD-2', 'Lower turret', '12角タレット24ST/ミーリング', '12 stations turret for milling', '24st', '12 stations', '2');
+    const { groups } = groupFindings([upper, lower]);
+    expect(groups).toHaveLength(1);
+    expect(groups[0].title).toBe('Upper turret / Lower turret');
+  });
+
+  it('highlights only the numbers and codes that differ', () => {
+    expect(diffMarks('A1-8', 'A2-8')).toEqual([['A1-8'], ['A2-8']]);
+    expect(diffMarks('35 L', '40 L (10.57 gal)')).toEqual([['35'], ['40']]);
+    expect(diffMarks('設定なし kW', '15/11 (torque 382/191 Nm) kW (S2 15min/S1 CONT)')).toEqual([[], ['15/11']]);
+    expect(diffMarks('4500 min-1', '4,500 min-1')).toEqual([[], []]);
   });
 });

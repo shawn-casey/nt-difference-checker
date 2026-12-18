@@ -109,6 +109,9 @@ export default function Findings() {
             ))}
           </div>
           <p className="check-help">{t(meta.enHelp, meta.jaHelp)}</p>
+          <p className="legend">
+            <mark className="hl">{t('Yellow', '黄色')}</mark> {t('= the part that differs. Japanese on the left, English (or the spec list) on the right.', '＝食い違っている部分。左が日本語、右が英語（または仕様表）です。')}
+          </p>
           {part ? (
             <p className="source-line">
               {t('From', '元のファイル：')}

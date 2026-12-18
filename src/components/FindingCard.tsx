@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { t } from '../i18n';
 import CopyButton from './CopyButton';
 import type { Finding, Variant } from '../lib/findings';
-import { fixLine, type Group } from '../lib/groups';
+import { diffMarks, type Group } from '../lib/groups';
 import { VALUE_LABEL } from '../lib/unitTable';
 import { CONCEPT_LABEL, type Concept } from '../lib/specCheck';
 import type { ValueType } from '../lib/values';
@@ -75,73 +75,63 @@ export function findingText(f: Finding): string {
   return lines.join('\n');
 }
 
-/** A long list (units without an English name): the first 10, then the rest on request. */
-function Lines({ lines }: { lines: string[] }) {
-  const [all, setAll] = useState(false);
-  const shown = all ? lines : lines.slice(0, 10);
+interface Side {
+  label: string;
+  text: string;
+  marks: string[];
+  /** A second, smaller line (the English name under a unit name). */
+  sub?: string;
+  /** Page or part numbers. */
+  meta?: string;
+  codes?: string[];
+}
+
+/** The two sides to compare: Japanese on the left, English (or the spec list) on the right. */
+function sides(f: Finding): [Side, Side] | null {
+  const ja = f.variants.find((v) => v.lang === 'ja');
+  const en = f.variants.find((v) => v.lang === 'en');
+  const spec = f.variants.find((v) => v.lang === 'spec');
+  const body = (v?: Variant) => (v ? (v.lines?.length ? v.lines.join(' / ') : v.text) : '');
+  if (f.check === 'manual') {
+    const [mj, me] = diffMarks(body(ja), body(en));
+    return [
+      { label: t('Japanese manual', '日本語版の取説'), text: body(ja) || '—', marks: mj, meta: ja?.source },
+      { label: t('English manual', '英語版の取説'), text: body(en) || '—', marks: me, meta: en?.source },
+    ];
+  }
+  if (f.check === 'spec') {
+    if (!ja || !spec) return null;
+    return [
+      { label: t('Unit name', 'ユニット名'), text: ja.text, marks: ja.marks ?? [], sub: en?.text, codes: ja.codes },
+      { label: t('Spec list (manual)', '仕様表（取説）'), text: spec.text, marks: [], meta: spec.source },
+    ];
+  }
+  if (!ja || !en) return null;
+  return [
+    { label: t('Japanese name', '日本語名'), text: ja.text, marks: ja.marks ?? [], codes: ja.codes },
+    { label: t('English name', '英語名'), text: en.text, marks: en.marks ?? [] },
+  ];
+}
+
+function SideBox({ s }: { s: Side }) {
   return (
-    <>
-      <ul className="v-lines">
-        {shown.map((l, k) => (
-          <li key={k}>{l}</li>
-        ))}
-      </ul>
-      {lines.length > shown.length && (
-        <button type="button" className="btn-quiet" onClick={() => setAll(true)}>
-          {t(`Show all ${lines.length}`, `全 ${lines.length} 件を表示`)}
-        </button>
+    <div className="side">
+      <div className="side-label">{s.label}</div>
+      <div className="side-text">
+        <Highlight text={s.text} marks={s.marks} />
+      </div>
+      {s.sub && <div className="side-sub">{s.sub}</div>}
+      {(s.meta || (s.codes && s.codes.length > 0)) && (
+        <div className="side-meta">
+          {s.meta}
+          {s.codes && <Codes codes={s.codes} />}
+        </div>
       )}
-    </>
+    </div>
   );
 }
 
-const langLabel = (v: Variant) => (v.lang === 'ja' ? t('Japanese', '日本語') : v.lang === 'en' ? t('English', '英語') : t('Spec list', '仕様表'));
-
-/** The full texts of one finding: Japanese, English (and spec list), with pages or part numbers. */
-function Variants({ f }: { f: Finding }) {
-  // Manual lines: the note already names the item, so each language is one line: value(s) and page.
-  if (f.check === 'manual')
-    return (
-      <table className="variants variants-compact">
-        <tbody>
-          {f.variants.map((v, i) => (
-            <tr key={i}>
-              <th scope="row">{langLabel(v)}</th>
-              <td>
-                <span className="v-text">{v.lines?.length ? v.lines.join(' / ') : v.text}</span>
-                {v.source && <span className="v-src"> {v.source}</span>}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    );
-  return (
-    <table className="variants">
-      <tbody>
-        {f.variants.map((v, i) => (
-          <tr key={i}>
-            <th scope="row">{langLabel(v)}</th>
-            <td>
-              <span className="v-text">
-                <Highlight text={v.text} marks={v.marks} />
-              </span>
-              {v.lines && <Lines lines={v.lines} />}
-              {(v.source || v.codes.length > 0) && (
-                <span className="v-meta">
-                  {v.source && <>{v.source} </>}
-                  <Codes codes={v.codes} />
-                </span>
-              )}
-            </td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  );
-}
-
-/** One line of a card: what differs, in one line, then the full texts. */
+/** One line of a card: what differs, then the two sides next to each other. */
 function Item({ f, group }: { f: Finding; group: Group }) {
   const label = (w: string) => {
     if (w === 'part') return t('Model no.', '型式');
@@ -151,33 +141,31 @@ function Item({ f, group }: { f: Finding; group: Group }) {
   };
   const what = f.what?.map(label).join('・');
   const note = f.note ? t(f.note.en, f.note.ja) || f.note.ja || f.note.en : '';
-  const fix = fixLine(f);
-  // Machines named on the line only when the card covers more than this line's machines.
-  const ownMachines = group.machines.length > f.machines.length || group.check === 'jaen' ? f.machines : [];
+  const pair = sides(f);
+  // Name the machines on the line only when they are not all of the card's machines.
+  const own = f.machines.length < group.machines.length ? f.machines.join('・') : '';
+  // Manual lines: the spec item, in the language of the page.
+  const item = f.check === 'manual' ? (t(f.variants.find((v) => v.lang === 'en')?.text ?? '', f.variants.find((v) => v.lang === 'ja')?.text ?? '') || f.title) : '';
   return (
     <section className="item">
-      <div className="item-head">
-        {ownMachines.length > 0 && ownMachines.length <= 4 && (
-          <span className="item-machines">
-            {ownMachines.map((m) => (
-              <span className="tag" key={m}>
-                {m}
-              </span>
-            ))}
-          </span>
-        )}
-        {f.check === 'manual' && !note && <span className="item-title">{f.title}</span>}
-        {what && <span className="finding-what">{t(`Differs: ${what}`, `異なる値：${what}`)}</span>}
-        {fix && (
-          <span className="item-fix">
-            <span className="fix-lang">{fix.leftLang === 'ja' ? t('JP', '日本語') : t('EN', '英語')}</span> <mark className="hl">{fix.left}</mark>
-            <span className="fix-sep"> ⇔ </span>
-            <span className="fix-lang">{fix.rightLang === 'spec' ? t('Spec list', '仕様表') : t('EN', '英語')}</span> <mark className="hl">{fix.right}</mark>
-          </span>
-        )}
-      </div>
-      {note && <p className="item-note">{note}</p>}
-      <Variants f={f} />
+      {(item || what || own) && (
+        <div className="item-head">
+          {item && <span className="item-title">{item}</span>}
+          {what && <span className="item-what">{what}</span>}
+          {own && <span className="item-machines">{own}</span>}
+        </div>
+      )}
+      {pair ? (
+        <div className="compare">
+          <SideBox s={pair[0]} />
+          <SideBox s={pair[1]} />
+        </div>
+      ) : null}
+      {note && (
+        <p className="item-note">
+          <span className="note-label">{t('Note', 'メモ')}</span> {note}
+        </p>
+      )}
     </section>
   );
 }
