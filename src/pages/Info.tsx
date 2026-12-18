@@ -163,8 +163,8 @@ export default function Info() {
         <Case title={t('The difference is on purpose', 'わざと違えている（間違いではない）')}>
           <p>
             {t(
-              'It stays in the list. For a manual difference, write the reason in the conflict note (相違メモ) of the spec master; it is shown on the card here and on Spec Search.',
-              '一覧には残ります。取説の相違なら、仕様表マスターの「相違メモ」に理由を書いておくと、ここのカードと仕様検索に表示されます。',
+              'For a manual difference, write "(intentional)" and the reason in the conflict note (相違メモ) of the spec master and publish it again: the item then leaves this list (the note still shows on Spec Search). A unit-name difference stays in the list until the names agree.',
+              '取説の相違なら、仕様表マスターの「相違メモ」に「意図的」と理由を書いて、もう一度公開してください。この一覧から外れます（メモは仕様検索に表示されます）。ユニット名の相違は、名前がそろうまで一覧に残ります。',
             )}
           </p>
         </Case>

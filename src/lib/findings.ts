@@ -57,20 +57,12 @@ export interface CheckData {
 
 export const CHECKS: { id: CheckId; source: keyof CheckData; ja: string; en: string; jaHelp: string; enHelp: string }[] = [
   {
-    id: 'manual',
-    source: 'manual',
-    ja: '取説 英語版と日本語版',
-    en: 'Manuals: English vs Japanese',
-    jaHelp: '同じ機種の英語版と日本語版の取扱説明書で値が異なる項目（仕様表マスターで「cf」の行）。',
-    enHelp: 'Spec items whose value differs between the English and Japanese manuals of a machine (rows marked "cf" in the spec master).',
-  },
-  {
     id: 'jaen',
     source: 'unit',
     ja: 'ユニット名 日本語と英語',
     en: 'Unit names: Japanese vs English',
-    jaHelp: '同じユニット（細目コード）の日本語名と英語名で、回転数・径・ステーション数・電圧などの数値や型式が違うもの。海外向けの見積に出るユニットが対象。',
-    enHelp: 'A unit (part number) whose Japanese and English names give a different speed, diameter, number of stations, voltage or model number. Units on overseas quotations.',
+    jaHelp: '同じユニット（細目コード）の日本語名と英語名で、回転数・径・ステーション数・電圧などの数値や型式が違うもの。海外向けの見積に出るユニットが対象。ユニット名ごとに1枚のカードです。',
+    enHelp: 'A unit (part number) whose Japanese and English names give a different speed, diameter, number of stations, voltage or model number. Units on overseas quotations. One card per unit name.',
   },
   {
     id: 'spec',
@@ -79,6 +71,14 @@ export const CHECKS: { id: CheckId; source: keyof CheckData; ja: string; en: str
     en: 'Unit names vs spec list',
     jaHelp: '主軸・タレットのユニット名に書かれた主軸端・回転速度・電動機・主軸径などが、仕様表マスターの同じ機種の値に無いもの。',
     enHelp: 'Spindle and turret units whose spindle nose, speed, motor or bore is not among the values the spec master gives for the same machine.',
+  },
+  {
+    id: 'manual',
+    source: 'manual',
+    ja: '取説 英語版と日本語版',
+    en: 'Manuals: English vs Japanese',
+    jaHelp: '同じ機種の英語版と日本語版の取扱説明書で値が食い違う項目（仕様表マスターで「cf」の行）。取説1組ごとに1枚のカードです。',
+    enHelp: 'Spec items whose value contradicts between the English and Japanese manuals of a machine (rows marked "cf" in the spec master). One card per manual pair.',
   },
 ];
 

@@ -1,13 +1,15 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import FindingCard from '../components/FindingCard';
+import GroupCard from '../components/FindingCard';
+import { groupFindings, type Group } from '../lib/groups';
 import { t } from '../i18n';
 import { fetchChecks, when, type Load } from '../lib/api';
 import { allFindings, CHECKS, type CheckId, type Finding } from '../lib/findings';
 
 const PAGE = 50;
 const fold = (s: string) => s.normalize('NFKC').toLowerCase();
-const hay = (f: Finding) => fold([f.title, ...f.machines, ...f.variants.flatMap((v) => [v.text, ...(v.lines ?? []), ...v.codes])].join('\n'));
+const hay = (f: Finding) => fold([f.title, ...f.machines, f.note?.ja ?? '', f.note?.en ?? '', ...f.variants.flatMap((v) => [v.text, ...(v.lines ?? []), ...v.codes, v.source ?? ''])].join('\n'));
+const hayG = (g: Group) => fold(g.title + '\n' + (g.docs ?? '')) + '\n' + g.items.map(hay).join('\n');
 
 export default function Findings() {
   const [load, setLoad] = useState<Load | null>(null);
@@ -24,11 +26,17 @@ export default function Findings() {
 
   const data = load?.state === 'ok' ? load.data : null;
   const all = useMemo(() => allFindings(data), [data]);
+  // Cards (one per thing to fix) for each check, and how many minor items were left out.
+  const byCheck = useMemo(() => {
+    const m = new Map<CheckId, { groups: Group[]; hidden: number }>();
+    for (const c of CHECKS) m.set(c.id, groupFindings(all.filter((f) => f.check === c.id)));
+    return m;
+  }, [all]);
   const counts = useMemo(() => {
     const c: Partial<Record<CheckId, number>> = {};
-    for (const f of all) c[f.check] = (c[f.check] ?? 0) + 1;
+    for (const [id, v] of byCheck) c[id] = v.groups.length;
     return c;
-  }, [all]);
+  }, [byCheck]);
 
   // The first check that has findings, unless one is picked.
   const picked = params.get('c') as CheckId | null;
@@ -45,11 +53,12 @@ export default function Findings() {
     setLimit(PAGE);
   };
 
-  const inCheck = useMemo(() => all.filter((f) => f.check === check), [all, check]);
-  const machines = useMemo(() => [...new Set(inCheck.flatMap((f) => f.machines))].sort((a, b) => a.localeCompare(b, 'ja')), [inCheck]);
+  const inCheck = useMemo(() => byCheck.get(check)?.groups ?? [], [byCheck, check]);
+  const hidden = byCheck.get(check)?.hidden ?? 0;
+  const machines = useMemo(() => [...new Set(inCheck.flatMap((g) => g.machines))].sort((a, b) => a.localeCompare(b, 'ja')), [inCheck]);
   const shown = useMemo(() => {
     const words = fold(q).split(/\s+/).filter(Boolean);
-    return inCheck.filter((f) => (!machine || f.machines.includes(machine)) && words.every((w) => hay(f).includes(w)));
+    return inCheck.filter((g) => (!machine || g.machines.includes(machine)) && words.every((w) => hayG(g).includes(w)));
   }, [inCheck, machine, q]);
   const meta = CHECKS.find((c) => c.id === check)!;
   const part = data?.[meta.source];
@@ -133,10 +142,18 @@ export default function Findings() {
                 <div className="card empty-state">{inCheck.length ? t('Nothing matches.', '該当なし。') : t('None found.', '見つかりませんでした。')}</div>
               ) : (
                 <div className="finding-list">
-                  {shown.slice(0, limit).map((f) => (
-                    <FindingCard key={f.key} f={f} />
+                  {shown.slice(0, limit).map((g) => (
+                    <GroupCard key={g.key} g={g} />
                   ))}
                 </div>
+              )}
+              {hidden > 0 && (
+                <p className="hidden-note">
+                  {t(
+                    `${hidden} minor item(s) not shown: one manual only lists more (nothing contradicts), or the conflict note says the difference is intentional.`,
+                    `表示していない軽微な項目 ${hidden} 件：片方の取説に記載が多いだけ（食い違いはない）、または相違メモに「意図的」と書かれたもの。`,
+                  )}
+                </p>
               )}
               {shown.length > limit && (
                 <div className="more-row">

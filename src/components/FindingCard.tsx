@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { t } from '../i18n';
 import CopyButton from './CopyButton';
 import type { Finding, Variant } from '../lib/findings';
+import { fixLine, type Group } from '../lib/groups';
 import { VALUE_LABEL } from '../lib/unitTable';
 import { CONCEPT_LABEL, type Concept } from '../lib/specCheck';
 import type { ValueType } from '../lib/values';
@@ -96,7 +97,52 @@ function Lines({ lines }: { lines: string[] }) {
 
 const langLabel = (v: Variant) => (v.lang === 'ja' ? t('Japanese', '日本語') : v.lang === 'en' ? t('English', '英語') : t('Spec list', '仕様表'));
 
-export default function FindingCard({ f }: { f: Finding }) {
+/** The full texts of one finding: Japanese, English (and spec list), with pages or part numbers. */
+function Variants({ f }: { f: Finding }) {
+  // Manual lines: the note already names the item, so each language is one line: value(s) and page.
+  if (f.check === 'manual')
+    return (
+      <table className="variants variants-compact">
+        <tbody>
+          {f.variants.map((v, i) => (
+            <tr key={i}>
+              <th scope="row">{langLabel(v)}</th>
+              <td>
+                <span className="v-text">{v.lines?.length ? v.lines.join(' / ') : v.text}</span>
+                {v.source && <span className="v-src"> {v.source}</span>}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    );
+  return (
+    <table className="variants">
+      <tbody>
+        {f.variants.map((v, i) => (
+          <tr key={i}>
+            <th scope="row">{langLabel(v)}</th>
+            <td>
+              <span className="v-text">
+                <Highlight text={v.text} marks={v.marks} />
+              </span>
+              {v.lines && <Lines lines={v.lines} />}
+              {(v.source || v.codes.length > 0) && (
+                <span className="v-meta">
+                  {v.source && <>{v.source} </>}
+                  <Codes codes={v.codes} />
+                </span>
+              )}
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+/** One line of a card: what differs, in one line, then the full texts. */
+function Item({ f, group }: { f: Finding; group: Group }) {
   const label = (w: string) => {
     if (w === 'part') return t('Model no.', '型式');
     if (w === 'L' || w === 'R') return t(`${w} spindle`, `${w}側`);
@@ -105,46 +151,61 @@ export default function FindingCard({ f }: { f: Finding }) {
   };
   const what = f.what?.map(label).join('・');
   const note = f.note ? t(f.note.en, f.note.ja) || f.note.ja || f.note.en : '';
+  const fix = fixLine(f);
+  // Machines named on the line only when the card covers more than this line's machines.
+  const ownMachines = group.machines.length > f.machines.length || group.check === 'jaen' ? f.machines : [];
+  return (
+    <section className="item">
+      <div className="item-head">
+        {ownMachines.length > 0 && ownMachines.length <= 4 && (
+          <span className="item-machines">
+            {ownMachines.map((m) => (
+              <span className="tag" key={m}>
+                {m}
+              </span>
+            ))}
+          </span>
+        )}
+        {f.check === 'manual' && !note && <span className="item-title">{f.title}</span>}
+        {what && <span className="finding-what">{t(`Differs: ${what}`, `異なる値：${what}`)}</span>}
+        {fix && (
+          <span className="item-fix">
+            <span className="fix-lang">{fix.leftLang === 'ja' ? t('JP', '日本語') : t('EN', '英語')}</span> <mark className="hl">{fix.left}</mark>
+            <span className="fix-sep"> ⇔ </span>
+            <span className="fix-lang">{fix.rightLang === 'spec' ? t('Spec list', '仕様表') : t('EN', '英語')}</span> <mark className="hl">{fix.right}</mark>
+          </span>
+        )}
+      </div>
+      {note && <p className="item-note">{note}</p>}
+      <Variants f={f} />
+    </section>
+  );
+}
 
+/** A card: one thing to fix (one manual, one unit name), with all its lines. */
+export default function GroupCard({ g }: { g: Group }) {
   return (
     <article className="finding">
       <header className="finding-head">
         <span className="finding-machines">
-          {f.machines.slice(0, 8).map((m) => (
+          {g.machines.slice(0, 8).map((m) => (
             <span className="tag" key={m}>
               {m}
             </span>
           ))}
-          {f.machines.length > 8 && <span className="tag">+{f.machines.length - 8}</span>}
+          {g.machines.length > 8 && <span className="tag">+{g.machines.length - 8}</span>}
         </span>
-        {f.title && <span className="finding-title">{f.title}</span>}
-        {what && <span className="finding-what">{t(`Differs: ${what}`, `異なる値：${what}`)}</span>}
+        <span className="finding-title">
+          {g.check === 'manual' ? t(`Manuals ${g.docs ?? ''}`, `取説 ${g.docs ?? ''}`) : g.title}
+        </span>
+        {g.items.length > 1 && <span className="finding-count">{t(`${g.items.length} lines`, `${g.items.length} 件`)}</span>}
         <span className="finding-copy">
-          <CopyButton text={() => findingText(f)} />
+          <CopyButton text={() => g.items.map(findingText).join('\n\n')} />
         </span>
       </header>
-      {note && <p className="finding-note">{note}</p>}
-      <table className="variants">
-        <tbody>
-          {f.variants.map((v, i) => (
-            <tr key={i}>
-              <th scope="row">{langLabel(v)}</th>
-              <td>
-                <span className="v-text">
-                  <Highlight text={v.text} marks={v.marks} />
-                </span>
-                {v.lines && <Lines lines={v.lines} />}
-                {(v.source || v.codes.length > 0) && (
-                  <span className="v-meta">
-                    {v.source && <>{v.source} </>}
-                    <Codes codes={v.codes} />
-                  </span>
-                )}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      {g.items.map((f) => (
+        <Item key={f.key} f={f} group={g} />
+      ))}
     </article>
   );
 }
